@@ -1756,6 +1756,44 @@ function buildLayout(pc,run,site){
             handle_len:handleLen(pc,s1)};
   }
 
+  /* TWO FRONT LOTS, TWO REAR LOTS ON A CENTRAL EASEMENT - the Shanahan Rd
+     layout. The site is cut across once; the two front lots split either side
+     of a central access easement, and the two rear lots split behind it so
+     that BOTH meet the easement at the front/rear boundary. Before this, four
+     lots only ever got a splitter or a tandem (one front lot, rear lots in a
+     column), so 70-72 Jones Rd, Bellbird Park - 52 m frontage, 4244 m2 -
+     returned nothing but a non-compliant 4 lot splitter. */
+  if(arr==='two_front_two_rear'){
+    const hw=run.handle_width||RULES.min_access_2plus||6;
+    const tw0=hw/pc.frontage;
+    /* equal lots, unless a front-lot target is set and the rear lots still
+       make the rear-lot minimum */
+    let s1=bisect(x=>area(pc.block(0,x,0,1))-pc.total/2,0.02,0.98);
+    const ft=frontTarget(run);
+    if(ft){
+      const s=bisect(x=>area(pc.block(0,x,0,1))-2*ft,0.02,0.98);
+      if(area(pc.block(s,1,0,1))/2>=(RULES.min_rear_lot||RULES.min_lot||0)){
+        s1=s; notes.push('FRONT LOTS SIZED TO ~'+ft.toFixed(0)+'m², REAR LOTS MAXIMISED');}}
+    /* equal halves of the whole row; lo..hi only bounds where the cut may go */
+    const split=(a,b,lo,hi)=>bisect(t=>area(pc.block(a,b,0,t))-area(pc.block(a,b,t,1)),lo,hi);
+    const tm=split(0,s1,tw0,1-tw0), ha=tm-tw0/2, hb=tm+tw0/2;
+    /* the rear boundary must meet the easement or one rear lot has no access */
+    const tr=Math.min(Math.max(split(s1,1,0,1),ha+0.1*tw0),hb-0.1*tw0);
+    const lots=[],easements=[];
+    const r1=pc.block(0,s1,0,tm), r2=pc.block(0,s1,tm,1);
+    easements.push({label:'EMT A',ring:pc.block(0,s1,ha,tm)},
+                   {label:'EMT B',ring:pc.block(0,s1,tm,hb)});
+    lots.push({label:'LOT 1',ring:r1,fronts_road:true,net:area(r1),env_base:pc.block(0,s1,0,ha)},
+              {label:'LOT 2',ring:r2,fronts_road:true,net:area(r2),env_base:pc.block(0,s1,hb,1)});
+    const b1=pc.block(s1,1,0,tr), b2=pc.block(s1,1,tr,1);
+    lots.push({label:'LOT 3',ring:b1,fronts_road:false,net:area(b1),body:b1,label_pt:centroid(b1)},
+              {label:'LOT 4',ring:b2,fronts_road:false,net:area(b2),body:b2,label_pt:centroid(b2)});
+    const new_bdy=[[pc.pt(0,tm),pc.pt(s1,tm)],[pc.pt(s1,0),pc.pt(s1,1)],
+                   [pc.pt(s1,tr),pc.pt(1,tr)]];
+    return {lots,easements,new_bdy,notes,handle_width:hw,s1,handle_t:[ha,hb],near:true,
+            handle_len:handleLen(pc,s1)};
+  }
+
   if(arr==='corner_split'){
     /* same fallback as parallel_split - a front-lot target that starves the back
        lot deletes the option instead of sizing it */
@@ -2240,6 +2278,10 @@ function optionTitle0(pc,run,layout){
     return n+' LOT THROUGH-LOT SPLIT - '+(nf===nr
       ? (nf===1?'ONE LOT':nf+' LOTS')+' FACING EACH STREET'
       : nf+' LOTS FACING THIS STREET, '+nr+' FACING THE OTHER')+', NO ACCESS HANDLE';}
+  if(arr==='two_front_two_rear'){
+    const ft=frontTarget(run);
+    return '4 LOT, TWO FRONT LOTS AND TWO REAR LOTS ('+(ft?'FRONT LOTS ~'+ft.toFixed(0)+'m²':'EQUAL AREAS')+
+           ') WITH CENTRAL EASEMENT';}
   if(arr==='through_mid')
     return '6 LOT THROUGH LOT - 2 LOTS FACING EACH STREET, 2 MIDDLE LOTS ON A CENTRAL EASEMENT';
   if(arr==='parallel_split')
@@ -4323,8 +4365,8 @@ const TOOL_NAME='Meliora Subdivision Layout Generator';
 
    Everything before 28/10/2026 shipped as an unstamped 'v1' - roughly thirty
    changes under one label, which is exactly why this exists. */
-const TOOL_VERSION='v1.2';
-const TOOL_BUILD='18 Nov 2026';
+const TOOL_VERSION='v1.3';
+const TOOL_BUILD='4 Dec 2026';
 const r3=v=>Math.round(v*1000)/1000;
 const r2=v=>Math.round(v*100)/100;
 const ring3=r=>r.map(p=>[r3(p[0]),r3(p[1])]);
@@ -5894,7 +5936,8 @@ function candidates(n,near,far,keep,corner){
                     ['two_front_one_rear','central','easement'],
                     ['tandem',near,'easement']].concat(K);
   return [['splitter',near,'rear_lot'],['tandem',near,'easement'],
-          ['tandem',far,'easement']].concat(K);
+          ['tandem',far,'easement']]
+    .concat(n===4?[['two_front_two_rear','central','easement']]:[]).concat(K);
 }
 
 /* ===========================================================================
@@ -6174,7 +6217,7 @@ async function run(){
            from the road. A 3.5m handle instead of 6m gives a small rear lot
            back 2.5m x its length, which is often what makes it compliant. */
         if(autoHandle && arr!=='splitter'){
-          const nRear = arr==='rear_lot' ? 1 : arr==='through_mid' ? 2 : n-1;
+          const nRear = arr==='rear_lot' ? 1 : (arr==='through_mid'||arr==='two_front_two_rear') ? 2 : n-1;
           const row=accessRow(Math.max(1,nRear), pc.depth);
           if(row){ run.handle_width=row.width;
             if(row.driveway) run.driveway_width =

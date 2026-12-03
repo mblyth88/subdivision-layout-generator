@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3 – 4 Dec 2026
+
+- **4 lots: two front lots and two rear lots on a central easement** (the Shanahan Rd layout). Four lots used to get only a splitter or a tandem (one front lot with rear lots in a column), so wide, deep sites like 70-72 Jones Rd, Bellbird Park returned just a non-compliant 4 lot splitter. Front lots follow prompt 3b (held at the minimum by default, or equal areas), and both rear lots meet the easement.
+
 ## v1.2 – 18 Nov 2026
 
 - **Through lots and access restriction strips.** A site with streets at both ends is now called a through lot, not a corner lot, and gets layouts with lots facing both streets, including the 6-lot layout with 2 lots facing each street and 2 middle lots on a central easement. A strip 1.0 m wide or less between the site and a road is labelled ARS on the drawing and still counts as frontage, and every lot relying on it for access gets a note: no vehicle access unless Council consents or the strip is dedicated as road. Each street is now named at its own frontage, so Marlborough St options no longer read "MORGAN STREET". Also fixed a frame bug that dropped a triangle of land when a frontage carried straight on past the road before turning (120 m² on 10-12 Morgan St, Bellbird Park).

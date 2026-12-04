@@ -35,6 +35,13 @@
   .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
   #log .done{color:var(--err);font-weight:700;display:block;margin-top:6px;
              border-top:1px solid var(--line);padding-top:6px}
+  #log .done.good{color:var(--ok)}       /* at least one compliant option */
+  /* blinking dot beside "Progress" while a run is working */
+  .busy{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);
+        margin-left:7px;vertical-align:middle;animation:busyblink 1s ease-in-out infinite}
+  .busy.hidden{display:none}
+  @keyframes busyblink{50%{opacity:.15}}
+  @media (prefers-reduced-motion:reduce){.busy{animation:none}}
   table{width:100%;border-collapse:collapse;font-size:13px}
   td,th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
   th{color:var(--dim);font-weight:500}
@@ -234,7 +241,7 @@
       substitute for the detail survey.</div>
   </div>
 
-  <div class="card"><label>Progress</label><div id="log">Waiting&hellip;</div></div>
+  <div class="card"><label>Progress<span id="busy" class="busy hidden" title="Working"></span></label><div id="log">Waiting&hellip;</div></div>
 
   <div class="card hidden" id="siteCard">
     <label>Site</label><table id="summary"></table>
@@ -4365,8 +4372,8 @@ const TOOL_NAME='Meliora Subdivision Layout Generator';
 
    Everything before 28/10/2026 shipped as an unstamped 'v1' - roughly thirty
    changes under one label, which is exactly why this exists. */
-const TOOL_VERSION='v1.3';
-const TOOL_BUILD='4 Dec 2026';
+const TOOL_VERSION='v1.3.1';
+const TOOL_BUILD='5 Dec 2026';
 const r3=v=>Math.round(v*1000)/1000;
 const r2=v=>Math.round(v*100)/100;
 const ring3=r=>r.map(p=>[r3(p[0]),r3(p[1])]);
@@ -5989,7 +5996,7 @@ async function run(){
   const raw=$('addr').value.trim();
   if(!raw){setStatus('Enter an address or lot/plan.','warn');return;}
   $('go').disabled=true; $('pngall').disabled=true;
-  $('pdfall').disabled=true;
+  $('pdfall').disabled=true; $('busy').classList.remove('hidden');
   lines=[]; $('log').innerHTML='';
   ['siteCard','optCard','dropCard'].forEach(id=>$(id).classList.add('hidden'));
   const t0=Date.now();
@@ -6450,7 +6457,7 @@ async function run(){
     for(const d of stillOut) log('  \u2013 '+d.title+' \u2014 '+d.why,'warn');
     log('\u25a0 RUN COMPLETE \u2014 '+nOK+' compliant option'+(nOK===1?'':'s')+
         (filled.length?' + '+filled.length+' near miss'+(filled.length===1?'':'es'):'')+
-        ' in '+((Date.now()-t0)/1000).toFixed(0)+' s','done');
+        ' in '+((Date.now()-t0)/1000).toFixed(0)+' s',nOK?'done good':'done');
     setStatus('Done in '+((Date.now()-t0)/1000).toFixed(0)+' s.','ok');
     SHEETMETA={
       heading:'OPTIONS SUMMARY SHEET — '+(S.address||S.site.lotplan),
@@ -6476,7 +6483,7 @@ async function run(){
       log('Tip: the Queensland spatial server did not answer — wait a moment and try again.','warn');
     setStatus('Failed — see the progress log.','err');
   }
-  $('go').disabled=false;
+  $('go').disabled=false; $('busy').classList.add('hidden');
 }
 
 /* Every option sheet carries the same header line as the summary sheet. */

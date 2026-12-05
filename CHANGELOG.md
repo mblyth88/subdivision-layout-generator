@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.1 – 5 Dec 2026
+
+- Progress panel: a blinking yellow dot beside "Progress" while a run is working, removed when it finishes; the RUN COMPLETE line is green when there is at least one compliant option and stays red when there are none.
+
 ## v1.3 – 4 Dec 2026
 
 - **4 lots: two front lots and two rear lots on a central easement** (the Shanahan Rd layout). Four lots used to get only a splitter or a tandem (one front lot with rear lots in a column), so wide, deep sites like 70-72 Jones Rd, Bellbird Park returned just a non-compliant 4 lot splitter. Front lots follow prompt 3b (held at the minimum by default, or equal areas), and both rear lots meet the easement.

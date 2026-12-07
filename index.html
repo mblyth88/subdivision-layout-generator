@@ -3308,7 +3308,11 @@ function drawing(pc,layout,run,site,comp){
   const E=[], SC=(run.plot_scale||200)/200;
   const h50=1.00*SC;                       /* lot number / easement label     */
   const h30=0.42*SC;                       /* bearings and distances          */
-  const off=h30*1.25;                      /* clear of the line they describe */
+  /* clear of the line they describe. Was 1.25 x the text height: printed at
+     1:300 that left ~1 mm between the dashed boundary and the bottom of the
+     text, and labels such as 40.905 on 34-36 Collard St read as sitting ON
+     the line. */
+  const off=h30*1.6;
   const rot = run.label_rot==='horizontal' ? 0 : pc.longAngle();
   const pl=(layer,pts,closed)=>E.push({t:'pl',layer,pts,closed:!!closed});
   const txt=(layer,p,h,s,r,va)=>E.push({t:'txt',layer,p,h,s,rot:r||0,va:va||2});
@@ -3352,7 +3356,8 @@ function drawing(pc,layout,run,site,comp){
     /* no far edge: push the label outward, away from the site's centre */
     const away=rfe?rfe:add(fmid,mul(unit(sub(fmid,centroid(parentRing))),10));
     const d=Math.min(rfe?dist(fmid,rfe)/2:8, 8);
-    txtAlong(F.B,F.A,F.street,'V-ROAD_TEXT',1.8*SC,d,away);}
+    /* 1.8 -> 1.08 (x0.6, Mitch 07/12/2026): the street name dominated the sheet */
+    txtAlong(F.B,F.A,F.street,'V-ROAD_TEXT',1.08*SC,d,away);}
 
   /* Contours first, so everything else reads over the top of them, and clipped
      to the subject parcel - a full-extent contour set makes the plan unreadable
@@ -3470,8 +3475,7 @@ function drawing(pc,layout,run,site,comp){
             [em.label,area(em.ring).toFixed(0)+'m²'],rot);}}
 
   /* existing crossover, from the aerial - verge only, front boundary to kerb */
-  const xo=site.crossover;
-  if(xo){
+  for(const xo of (site.crossovers||(site.crossover?[site.crossover]:[]))){
     const kerb=run.kerb_offset||4.0, wg=run.wing||0.6;
     const sk=-kerb/pc.depth, sw=-(kerb-wg)/pc.depth;
     const c0=pc.pt(0,xo.tc), c1=pc.P(sk,xo.tc), cw2=pc.P(sw,xo.tc);
@@ -3480,11 +3484,13 @@ function drawing(pc,layout,run,site,comp){
                     add(c1,mul(n3,side*(hw2+wg)))];
     for(const e of [ed(-1),ed(1)]) pl('V-ROAD_DWAY',e,false);
     pl('V-ROAD_DWAY',[add(c1,mul(n3,-(hw2+wg))),add(c1,mul(n3,hw2+wg))],false);
-    /* label across the middle, baseline parallel to the kerb */
+    /* label along the driveway's own centreline, from the boundary to the
+       kerb - across the middle parallel to the kerb, two crossovers 0.8 m
+       apart printed their labels on top of each other (34-36 Collard St) */
     const mid3=lerp(c0,c1,0.5);
-    const kb=Math.atan2(pc.A[1]-pc.B[1],pc.A[0]-pc.B[0])*180/Math.PI;
+    const kb=Math.atan2(c1[1]-c0[1],c1[0]-c0[0])*180/Math.PI;
     const kr=((kb%360)+360)%360;
-    txt('V-ROAD_DWAY',mid3,h30,'EXIST DWAY',(kr>90&&kr<=270)?kr-180:kr);}
+    txt('V-ROAD_DWAY',mid3,h30*0.8,'EXIST DWAY',(kr>90&&kr<=270)?kr-180:kr);}
 
   const dw=layout.driveway;
   if(dw){
@@ -3601,7 +3607,9 @@ function drawing(pc,layout,run,site,comp){
       ? 'TO BE RETAINED IN ITS CURRENT POSITION'
       : hm2==='R'
         ? 'TO BE RELOCATED ON SITE - NEW POSITION NOT SHOWN'
-        : 'TO BE REMOVED')+' (TRACED FROM AERIAL IMAGERY, INDICATIVE ONLY)');}
+        : 'TO BE REMOVED')+(site.building_source==='lidar'
+          ? ' (FROM STATE LIDAR BUILDING OUTLINES, INDICATIVE ONLY)'
+          : ' (TRACED FROM AERIAL IMAGERY, INDICATIVE ONLY)'));}
   lines.push('PRELIMINARY - BOUNDARIES FROM DCDB, SUBJECT TO FIELD SURVEY');
 
   const ch=0.70*SC;
@@ -4372,8 +4380,8 @@ const TOOL_NAME='Meliora Subdivision Layout Generator';
 
    Everything before 28/10/2026 shipped as an unstamped 'v1' - roughly thirty
    changes under one label, which is exactly why this exists. */
-const TOOL_VERSION='v1.3.1';
-const TOOL_BUILD='5 Dec 2026';
+const TOOL_VERSION='v1.3.2';
+const TOOL_BUILD='7 Dec 2026';
 const r3=v=>Math.round(v*1000)/1000;
 const r2=v=>Math.round(v*100)/100;
 const ring3=r=>r.map(p=>[r3(p[0]),r3(p[1])]);
@@ -4468,6 +4476,8 @@ function lotCrossovers(pc,L,site,run){
   const names=run.all_front_streets||[];
   const kerb=run.kerb_offset||4;
   const cen0=polyCentroid(pc.outline());
+  /* every existing crossover traced off the aerial */
+  const XOS=site.crossovers||(site.crossover?[site.crossover]:[]);
   const dw=L.driveway;
   const rear=L.lots.filter(l=>!l.fronts_road).map(l=>l.label);
 
@@ -4498,23 +4508,23 @@ function lotCrossovers(pc,L,site,run){
     /* If the EXISTING crossover falls where the strip now meets the street, it
        is the handle that reuses it, not the front lot - worth saying, because
        reusing it saves a new vehicle crossing and a kerb reinstatement. */
-    if(site.crossover){
-      const ex=chainage(pc.pt(0,site.crossover.tc),chains[0]).at;
+    for(const xc of XOS){
+      const ex=chainage(pc.pt(0,xc.tc),chains[0]).at;
       if(ex>=hIv[0]-0.05 && ex<=hIv[1]+0.05){
         hx.basis='existing';
-        hx.width_m=r2(site.crossover.width);
+        hx.width_m=r2(xc.width);
         hx.width_basis='measured off the aerial, indicative only';
         hx.note='The existing crossover sits where the access handle meets the '+
                 'street, so the handle can reuse it.';}}}
 
   /* where the existing crossover sits, in chainage along the main frontage */
-  const exAt = site.crossover
-             ? chainage(pc.pt(0,site.crossover.tc),chains[0]).at : null;
+  const exAts = XOS.map(xc=>chainage(pc.pt(0,xc.tc),chains[0]).at);
+  const exAt = exAts.length ? exAts[0] : null;
   /* whose title the existing crossover is in front of. Independent of who gets
      to USE it: under the easement convention the strip's crossing stands in the
      front lot's frontage, and both facts are worth reporting separately. */
-  const exIn=ring=> exAt===null ? null
-    : chainIntervals(ring,chains[0]).some(s=>exAt>=s[0]-0.05&&exAt<=s[1]+0.05);
+  const exIn=ring=> !exAts.length ? null
+    : chainIntervals(ring,chains[0]).some(s=>exAts.some(a=>a>=s[0]-0.05&&a<=s[1]+0.05));
 
   const out={};
   for(const lot of L.lots){
@@ -4555,15 +4565,16 @@ function lotCrossovers(pc,L,site,run){
     /* reuse the existing crossover where it already sits in this lot */
     let basis='proposed', x=null, width=XO_W,
         wbasis='nominal 3.0m single-dwelling crossover - not a code check';
-    if(site.crossover && bi===0){
-      const ex=chainage(pc.pt(0,site.crossover.tc),ch).at;
-      const exW=site.crossover.width||XO_W;
+    for(const xc of (bi===0?XOS:[])){
+      if(x!==null) break;
+      const ex=chainage(pc.pt(0,xc.tc),ch).at;
+      const exW=xc.width||XO_W;
       /* in this lot's frontage AND not under the new access strip - where it is
          under the strip the handle reuses it (see hx above), not this lot */
       const clash=mergeIv(cut).some(c=>ex+exW/2>c[0]&&ex-exW/2<c[1]);
       if(!clash && ivs.some(s=>ex>=s[0]-0.05&&ex<=s[1]+0.05)){
         basis='existing'; x=ex;
-        width=r2(site.crossover.width);
+        width=r2(xc.width);
         wbasis='measured off the aerial, indicative only';
         note='The existing crossover falls in this lot’s frontage, so it '+
              'can be reused.';}}
@@ -4894,9 +4905,15 @@ function optionJSON(r,num){
            never has to string-match. A RELOCATED house is not retained where
            it stands, so this is false for it. */
         treatment:hm, retained_in_place:hm==='kept_in_place',
-        source:'traced from QLD aerial imagery, indicative only, about +/-0.5m'})),
+        source: site.building_source==='lidar'
+          ? 'QLD LiDAR building outlines [generated]'+(site.building_source_detail?
+              ' - '+site.building_source_detail:'')+', squared to the frontage, indicative only'
+          : 'traced from QLD aerial imagery, indicative only, about +/-0.5m'})),
       existing_crossover: site.crossover ? {width_m:r2(site.crossover.width),
-        centre:ring3([pc.pt(0,site.crossover.tc)])[0]} : null},
+        centre:ring3([pc.pt(0,site.crossover.tc)])[0]} : null,
+      /* all of them - existing_crossover stays the widest, for older readers */
+      existing_crossovers:(site.crossovers||(site.crossover?[site.crossover]:[]))
+        .map(xc=>({width_m:r2(xc.width), centre:ring3([pc.pt(0,xc.tc)])[0]}))},
     ground:{
       falls_towards:falls,
       grade_pct:pf?pf.grade_pct:null,
@@ -5129,6 +5146,44 @@ function rectSimplify(r,minLen){
     merge();}
   return Q;}
 
+/* ---------- building outlines from the state LiDAR ---------------------------
+   QSpatial "Building outlines [generated]" (Structure/BuildingsAndSettlements,
+   layer 11): outlines classified from the LiDAR point cloud, >=10 m2. Height
+   tells a roof from the ground where colour cannot - the aerial trace treats a
+   green or grey-green roof as grass, and on 34-36 Collard St, Slacks Creek it
+   caught 45 m2 of patio and solar panels and missed the house and the shed.
+   These come first; the aerial trace is the fallback where the layer has
+   nothing on the lot (vacant at capture, or built since). Squared to the
+   frontage the same way as the aerial trace. */
+const BLDGSVC='https://spatial-gis.information.qld.gov.au/arcgis/rest/services/'+
+              'Structure/BuildingsAndSettlements/MapServer/11/query';
+async function lidarBuildings(pc,ring){
+  const xs=ring.map(p=>p[0]), ys=ring.map(p=>p[1]);
+  const env=[Math.min(...xs)-3,Math.min(...ys)-3,Math.max(...xs)+3,Math.max(...ys)+3];
+  const j=await J(BLDGSVC+'?geometry='+env.join(',')+'&geometryType=esriGeometryEnvelope'+
+    '&inSR=7856&outSR=7856&spatialRel=esriSpatialRelIntersects'+
+    '&outFields=featuresourceproject,captureenddate&returnGeometry=true&f=json');
+  const th=Math.atan2(pc.A[1]-pc.B[1], pc.A[0]-pc.B[0]);
+  const c=Math.cos(-th), s=Math.sin(-th), c2=Math.cos(th), s2=Math.sin(th);
+  const out=[], meta=new Set();
+  for(const f of (j.features||[])){
+    for(const r0 of (f.geometry&&f.geometry.rings)||[]){
+      const r=r0.slice(); if(r.length>1&&dist(r[0],r[r.length-1])<1e-6) r.pop();
+      if(r.length<3) continue;
+      const a0=area(r); if(a0<10) continue;
+      /* on this lot: most of it inside the boundary (DCDB and LiDAR differ by
+         a little, so a neighbour's shed on the fence line must not count) */
+      if(overlapArea(r,ring)<0.5*a0) continue;
+      const loc=r.map(p=>[p[0]*c-p[1]*s, p[0]*s+p[1]*c]);
+      let w=rectSimplify(loc,0.8).map(p=>[p[0]*c2-p[1]*s2, p[0]*s2+p[1]*c2]);
+      if(w.length<3 || area(w)<0.6*a0) w=r;        /* simplify must not eat it */
+      out.push(w);
+      const a=f.attributes||{};
+      if(a.featuresourceproject) meta.add(a.featuresourceproject.replace(/_/g,' ')+
+        (a.captureenddate?' ('+new Date(a.captureenddate).getFullYear()+')':''));}}
+  out.sort((a,b)=>area(b)-area(a));
+  return {buildings:out, source:[...meta].join(', ')};}
+
 async function traceAerial(pc,ring){
   /* The bite of verge outside the frontage is included, so the same image can
      be used to find the existing crossover as well as the structures. */
@@ -5241,23 +5296,30 @@ async function traceAerial(pc,ring){
     if(px<0||py<0||px>=W||py>=H) return false;
     const i=(py*W+px)*4, r=Dd[i], g2=Dd[i+1], b2=Dd[i+2];
     const lum=(r+g2+b2)/3, ch2=Math.max(r,g2,b2)-Math.min(r,g2,b2);
-    if(g2>r+6||g2>b2+8) return false;            /* grass                    */
+    /* grass is greener than red, or carries real green-over-blue for its
+       brightness. The old `g>b+8` test called warm concrete grass -
+       206,202,191 on 34-36 Collard St, where both crossovers were missed. */
+    if(g2>r+6) return false;                     /* grass                    */
+    if(g2>=r-4 && g2-b2>0.12*(r+g2+b2)/3) return false;
     if(b2>r+22) return false;                    /* shadow, water            */
     return lum>105 && ch2<34;};
   const step=0.4/pc.frontage, d1=-1.1/pc.depth, d2=-2.6/pc.depth;
   const flag=[];
   for(let t=0;t<=1+1e-9;t+=step)
     flag.push([t, hard(pc.P(d1,t)) && hard(pc.P(d2,t))]);
-  let best=null,run=null;
+  /* EVERY run, not just the longest - a site can have two crossovers (34-36
+     Collard St: two strips ~3 m wide, 0.8 m of grass between). A run of n
+     samples spans n steps, not n-1, so one step is added back. */
+  const runs=[]; let run=null;
   for(const [t,ok] of flag){
     if(ok){ run = run||{a:t}; run.b=t; }
-    else { if(run && (!best || run.b-run.a > best.b-best.a)) best=run; run=null; }}
-  if(run && (!best || run.b-run.a > best.b-best.a)) best=run;
-  let crossover=null;
-  if(best){
-    const wm=(best.b-best.a)*pc.frontage;
-    if(wm>2.4 && wm<9.0) crossover={tc:(best.a+best.b)/2, width:wm};}
-  return {buildings:out, crossover};
+    else { if(run) runs.push(run); run=null; }}
+  if(run) runs.push(run);
+  const crossovers=runs.map(r=>({tc:(r.a+r.b)/2, width:(r.b-r.a+step)*pc.frontage}))
+    .filter(x=>x.width>=2.0 && x.width<9.0);
+  const crossover=crossovers.length
+    ? crossovers.reduce((a,b)=>b.width>a.width?b:a) : null;
+  return {buildings:out, crossover, crossovers};
 }
 
 /* ---------- ground surface, from the Queensland LiDAR DEM -------------------
@@ -5917,7 +5979,7 @@ async function fetchSite(input){
           lotplan_raw:lotplan, lot:subj.lot, plan:subj.plan,
           dcdb_area:subj.lot_area||null,
           road_name:roadName(address),
-          adjoining, road_far_edge:far, buildings:[], crossover:null,
+          adjoining, road_far_edge:far, buildings:[], crossover:null, crossovers:[],
           /* every street the site fronts, so each is named on the drawing in
              its own place - the second street used to be labelled with the
              first one's name (MORGAN STREET over Marlborough St options) */
@@ -6057,21 +6119,33 @@ async function run(){
         'm, area '+pc.total.toFixed(0)+'m² (DCDB states '+(S.dcdb_area||0).toFixed(0)+'m²)');
 
     if($('pb1').value==='Y'){
-      try{
-        log('Tracing building outlines from the aerial imagery…');
-        const tr=await traceAerial(pc,pc.outline());
-        S.site.buildings=tr.buildings; S.site.crossover=tr.crossover;
-        log(S.site.buildings.length
-          ? 'Traced '+S.site.buildings.length+' structure outline(s): '+
-            S.site.buildings.map(b=>area(b).toFixed(0)+'m²').join(', ')+
-            ' — indicative only, ±0.5m'
-          : 'No structure found on this lot — it may be vacant or heavily treed.',
-          S.site.buildings.length?'ok':'warn');
-        if(tr.crossover)
-          log('Existing crossover found, about '+tr.crossover.width.toFixed(1)+
-              'm wide at the frontage.','ok');
-      }catch(err){
-        log('Building trace skipped: '+err.message,'warn'); S.site.buildings=[];}}
+      log('Finding existing structures and crossovers…');
+      /* LiDAR outlines first; the aerial supplies the crossovers, and the
+         structures only where the LiDAR layer has none on this lot */
+      let lb=null, tr=null;
+      try{ lb=await lidarBuildings(pc,pc.outline()); }
+      catch(err){ log('LiDAR building outlines skipped: '+err.message,'warn'); }
+      try{ tr=await traceAerial(pc,pc.outline()); }
+      catch(err){ log('Aerial trace skipped: '+err.message,'warn'); }
+      if(lb && lb.buildings.length){
+        S.site.buildings=lb.buildings; S.site.building_source='lidar';
+        S.site.building_source_detail=lb.source;
+      }else{
+        S.site.buildings=tr?tr.buildings:[]; S.site.building_source=tr?'aerial':null;}
+      S.site.crossover=tr?tr.crossover:null; S.site.crossovers=tr?(tr.crossovers||[]):[];
+      log(S.site.buildings.length
+        ? (S.site.building_source==='lidar'
+            ? 'Found '+S.site.buildings.length+' structure outline(s) in the state LiDAR building layer'+
+              (lb.source?' ('+lb.source+')':'')+': '
+            : 'Traced '+S.site.buildings.length+' structure outline(s) from the aerial: ')+
+          S.site.buildings.map(b=>area(b).toFixed(0)+'m²').join(', ')+
+          ' — indicative only, ±0.5m'
+        : 'No structure found on this lot — it may be vacant or heavily treed.',
+        S.site.buildings.length?'ok':'warn');
+      if(S.site.crossovers.length)
+        log('Existing crossover'+(S.site.crossovers.length>1?'s':'')+' found: '+
+            S.site.crossovers.map(x=>'about '+x.width.toFixed(1)+'m').join(', ')+
+            ' wide at the frontage.','ok');}
     const slopeMode=$('pb3').value;          /* A = arrows, C = arrows+contours */
     if(slopeMode!=='N'){
       try{

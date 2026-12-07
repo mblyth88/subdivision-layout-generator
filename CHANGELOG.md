@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.2 – 7 Dec 2026
+
+- Existing structures now come from the state's LiDAR building outlines, with the aerial colour trace as a fallback. The colour trace read green and grey-green roofs as grass: on 34-36 Collard St it found 45 m² of patio and missed the house and shed. Every existing crossover is now reported, not just the longest, and warm-toned concrete is no longer mistaken for grass. Bearing/distance labels sit a little further off their lines so they clear the dashes at 1:300, and the street name is 0.6× its old size.
+
 ## v1.3.1 – 5 Dec 2026
 
 - Progress panel: a blinking yellow dot beside "Progress" while a run is working, removed when it finishes; the RUN COMPLETE line is green when there is at least one compliant option and stays red when there are none.
